@@ -63,7 +63,7 @@ $DShortcut.Save()
 $FileSizeKB = [math]::Round((Get-Item $TargetExe).Length / 1KB)
 New-Item -Path $RegKey -Force | Out-Null
 Set-ItemProperty -Path $RegKey -Name "DisplayName" -Value $AppName
-Set-ItemProperty -Path $RegKey -Name "DisplayVersion" -Value "0.2.0"
+Set-ItemProperty -Path $RegKey -Name "DisplayVersion" -Value "1.0.0"
 Set-ItemProperty -Path $RegKey -Name "Publisher" -Value "Random Bullshit Generator"
 Set-ItemProperty -Path $RegKey -Name "InstallLocation" -Value $InstallDir
 Set-ItemProperty -Path $RegKey -Name "DisplayIcon" -Value "$TargetExe,0"

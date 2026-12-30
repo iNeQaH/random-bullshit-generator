@@ -20,6 +20,7 @@ pub enum ContentMode {
     RandomWords,
     RandomChars,
     AllRandom,
+    SmartRandom,
     Poem,
 }
 
@@ -100,10 +101,11 @@ impl GenConfig {
             }
             mask
         };
-        let mode = match rng.next_usize(4) {
+        let mode = match rng.next_usize(5) {
             0 => ContentMode::RandomWords,
             1 => ContentMode::RandomChars,
             2 => ContentMode::AllRandom,
+            3 => ContentMode::SmartRandom,
             _ => ContentMode::Poem,
         };
         let poem_style = match rng.next_usize(3) {
@@ -232,6 +234,7 @@ pub fn generate(config: &GenConfig, rng: &mut Rng) -> String {
         ContentMode::RandomWords => generate_words(config, &langs, count, rng),
         ContentMode::RandomChars => generate_chars(config, &langs, count, rng),
         ContentMode::AllRandom => generate_all_random(config, &langs, count, rng),
+        ContentMode::SmartRandom => crate::smart::generate_smart(config, count, rng),
         ContentMode::Poem => unreachable!(),
     };
 

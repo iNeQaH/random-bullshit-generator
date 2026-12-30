@@ -1,0 +1,212 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (x86_64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Run tests
+        run: cargo test
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y
+          }
+
+      - name: Package Windows installer & portable zip
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "push") { "${{ github.ref_name }}" } else { "${{ inputs.tag }}" }
+          $ver = $tag.TrimStart('v')
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc "/DMyAppVersion=$ver" "installer\windows-setup.iss"
+
+          $stage = "dist\win-zip"
+          New-Item -ItemType Directory -Force -Path "$stage\installer" | Out-Null
+          Copy-Item "target\release\random-bs-gen.exe" "$stage\random-bs-gen.exe"
+          Copy-Item "Install.bat" "$stage\Install.bat"
+          Copy-Item "Uninstall.bat" "$stage\Uninstall.bat"
+          Copy-Item "installer\install.ps1" "$stage\installer\install.ps1"
+          Copy-Item "installer\uninstall.ps1" "$stage\installer\uninstall.ps1"
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist\random-bs-gen-$tag-windows-x86_64.zip" -Force
+          Remove-Item -Recurse -Force $stage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist/*
+
+  build-linux:
+    name: Build Linux (x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Run tests
+        run: cargo test
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Package Linux tar.gz & .deb
+        run: |
+          TAG="${{ github.event_name == 'push' && github.ref_name || inputs.tag }}"
+          VERSION="${TAG#v}"
+          mkdir -p dist
+
+          STAGE="dist/linux-tar"
+          mkdir -p "$STAGE"
+          cp target/release/random-bs-gen "$STAGE/random-bs-gen"
+          cp installer/install-linux.sh "$STAGE/install-linux.sh"
+          cp installer/uninstall-linux.sh "$STAGE/uninstall-linux.sh"
+          chmod 755 "$STAGE/random-bs-gen" "$STAGE/install-linux.sh" "$STAGE/uninstall-linux.sh"
+          tar -C "$STAGE" -czf "dist/random-bs-gen-${TAG}-linux-x86_64.tar.gz" .
+          rm -rf "$STAGE"
+
+          DEB_ROOT="dist/deb-pkg"
+          mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/usr/local/bin"
+          cp target/release/random-bs-gen "$DEB_ROOT/usr/local/bin/random-bs-gen"
+          chmod 755 "$DEB_ROOT/usr/local/bin/random-bs-gen"
+          cat > "$DEB_ROOT/DEBIAN/control" <<EOF
+          Package: random-bs-gen
+          Version: ${VERSION}
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: iNeQaH <o387842761@gmail.com>
+          Description: Ultra-light random text, Smart Random (EN), and Vietnamese poem generator
+          EOF
+          dpkg-deb --build "$DEB_ROOT" "dist/random-bs-gen_${VERSION}_amd64.deb"
+          rm -rf "$DEB_ROOT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: dist/*
+
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: arm64
+          - target: x86_64-apple-darwin
+            arch: x86_64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Run tests
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: cargo test
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Package macOS tar.gz & .pkg
+        run: |
+          TAG="${{ github.event_name == 'push' && github.ref_name || inputs.tag }}"
+          VERSION="${TAG#v}"
+          BIN="target/${{ matrix.target }}/release/random-bs-gen"
+          mkdir -p dist
+
+          STAGE="dist/macos-tar"
+          mkdir -p "$STAGE"
+          cp "$BIN" "$STAGE/random-bs-gen"
+          cp installer/install-macos.sh "$STAGE/install-macos.sh"
+          cp installer/uninstall-macos.sh "$STAGE/uninstall-macos.sh"
+          chmod 755 "$STAGE/random-bs-gen" "$STAGE/install-macos.sh" "$STAGE/uninstall-macos.sh"
+          tar -C "$STAGE" -czf "dist/random-bs-gen-${TAG}-macos-${{ matrix.arch }}.tar.gz" .
+          rm -rf "$STAGE"
+
+          PKG_ROOT="dist/pkgroot"
+          mkdir -p "$PKG_ROOT"
+          cp "$BIN" "$PKG_ROOT/random-bs-gen"
+          chmod 755 "$PKG_ROOT/random-bs-gen"
+          pkgbuild \
+            --root "$PKG_ROOT" \
+            --identifier "com.ineqah.random-bs-gen" \
+            --version "${VERSION}" \
+            --install-location "/usr/local/bin" \
+            "dist/random-bs-gen-${TAG}-macos-${{ matrix.arch }}.pkg"
+          rm -rf "$PKG_ROOT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-${{ matrix.arch }}
+          path: dist/*
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-linux, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+
+      - name: Determine tag
+        run: |
+          TAG="${{ github.event_name == 'push' && github.ref_name || inputs.tag }}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Random Bullshit Generator ${{ env.TAG }}
+          files: dist/*
+          draft: false
+          prerelease: false
+          body: |
+            ## Random Bullshit Generator ${{ env.TAG }}
+
+            ### Highlights
+            - **Smart Random (EN)**: Grammatical English generator with 29 sentence templates (~68% non-subject-initial structures: inversions, fronted clauses/phrases, conditionals, participials, imperatives, questions, existential `There`, `It`-clefts, exclamatives) and ~32% `S + V + ...` structures.
+            - **18 Languages + Multi-language Mixing**, **Vietnamese Poems** (Lục Bát, Song Thất Lục Bát, Đường Luật), **Dr. Doom Vocabulary**, **POV Modes**, **ASCII Transliteration**, and **Emoji Support**.
+            - **Windows GUI + Global Hotkeys / System Tray** and **Cross-Platform CLI** (Windows, Linux, macOS).
+
+            ### Installers
+            - **Windows (x86_64)**: `random-bs-gen-${{ env.TAG }}-windows-x86_64-setup.exe` (Inno Setup installer) or `random-bs-gen-${{ env.TAG }}-windows-x86_64.zip` (portable + `Install.bat`)
+            - **Linux (x86_64)**: `random-bs-gen_*_amd64.deb` (`sudo apt install ./random-bs-gen_*_amd64.deb`) or `random-bs-gen-${{ env.TAG }}-linux-x86_64.tar.gz` (`./install-linux.sh`)
+            - **macOS (Apple Silicon `arm64` & Intel `x86_64`)**: `random-bs-gen-${{ env.TAG }}-macos-*.pkg` or `random-bs-gen-${{ env.TAG }}-macos-*.tar.gz` (`./install-macos.sh`)

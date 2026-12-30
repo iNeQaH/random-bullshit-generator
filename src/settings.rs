@@ -196,6 +196,7 @@ impl AppSettings {
             ContentMode::RandomChars => 1,
             ContentMode::AllRandom => 2,
             ContentMode::Poem => 3,
+            ContentMode::SmartRandom => 4,
         };
         let poem_style = match self.gen_cfg.poem_style {
             PoemStyle::LucBat => 0,
@@ -305,6 +306,7 @@ impl AppSettings {
                         "1" => ContentMode::RandomChars,
                         "2" => ContentMode::AllRandom,
                         "3" => ContentMode::Poem,
+                        "4" => ContentMode::SmartRandom,
                         _ => ContentMode::RandomWords,
                     };
                 }
@@ -453,6 +455,7 @@ mod tests {
             vk: b'V' as u32,
         };
         orig.gen_cfg.lang_mask = LanguageId::Japanese.bit() | LanguageId::French.bit();
+        orig.gen_cfg.mode = ContentMode::SmartRandom;
         orig.gen_cfg.dr_doom = true;
         orig.gen_cfg.pov_mode = PovMode::ThirdPerson;
         orig.gen_cfg.pov_rate = 40;

@@ -1,9 +1,9 @@
 [package]
 name = "random-bs-gen"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 
-[dependencies.windows-sys]
+[target.'cfg(windows)'.dependencies.windows-sys]
 version = "0.59"
 features = [
     "Win32_Foundation",
@@ -22,7 +22,7 @@ features = [
     "Win32_UI_WindowsAndMessaging",
 ]
 
-[build-dependencies]
+[target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0"
 
 [profile.release]

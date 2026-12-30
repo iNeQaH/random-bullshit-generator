@@ -70,6 +70,7 @@ const ID_MODE_CHARS: i32 = 112;
 const ID_MODE_ALL: i32 = 113;
 const ID_MODE_POEM: i32 = 114;
 const ID_COMBO_POEM: i32 = 115;
+const ID_MODE_SMART: i32 = 116;
 
 const ID_EDIT_COUNT: i32 = 121;
 const ID_UPDOWN_COUNT: i32 = 122;
@@ -175,6 +176,7 @@ struct AppState {
     mode_words: HWND,
     mode_chars: HWND,
     mode_all: HWND,
+    mode_smart: HWND,
     mode_poem: HWND,
     combo_poem: HWND,
     grp_langs: HWND,
@@ -658,6 +660,8 @@ impl AppState {
                 ContentMode::RandomChars
             } else if is_checked(self.mode_all) {
                 ContentMode::AllRandom
+            } else if is_checked(self.mode_smart) {
+                ContentMode::SmartRandom
             } else if is_checked(self.mode_poem) {
                 ContentMode::Poem
             } else {
@@ -746,6 +750,7 @@ impl AppState {
             set_checked(self.mode_words, cfg.mode == ContentMode::RandomWords);
             set_checked(self.mode_chars, cfg.mode == ContentMode::RandomChars);
             set_checked(self.mode_all, cfg.mode == ContentMode::AllRandom);
+            set_checked(self.mode_smart, cfg.mode == ContentMode::SmartRandom);
             set_checked(self.mode_poem, cfg.mode == ContentMode::Poem);
             let poem_idx = match cfg.poem_style {
                 PoemStyle::LucBat => 0,
@@ -871,6 +876,12 @@ impl AppState {
                 format!("Generated: 4 poem lines ({word_count} words) | {char_count} chars — Copied!")
             } else {
                 format!("Generated: 4 poem lines ({word_count} words) | {char_count} chars")
+            }
+        } else if cfg.mode == ContentMode::SmartRandom {
+            if copied {
+                format!("Generated: {word_count} words (Smart EN) | {char_count} chars — Copied!")
+            } else {
+                format!("Generated: {word_count} words (Smart EN) | {char_count} chars")
             }
         } else if copied {
             format!("Generated: {word_count} items | {char_count} chars — Copied!")
@@ -1600,7 +1611,7 @@ unsafe fn init_controls(hwnd: HWND, icon: HICON) -> Box<AppState> {
             0,
             28,
             32,
-            125,
+            122,
             22,
             ID_MODE_WORDS,
             dpi,
@@ -1615,9 +1626,9 @@ unsafe fn init_controls(hwnd: HWND, icon: HICON) -> Box<AppState> {
             "Random Chars",
             BS_AUTORADIOBUTTON as u32 | WS_TABSTOP,
             0,
-            165,
+            156,
             32,
-            135,
+            160,
             22,
             ID_MODE_CHARS,
             dpi,
@@ -1629,14 +1640,31 @@ unsafe fn init_controls(hwnd: HWND, icon: HICON) -> Box<AppState> {
         create_ctrl(
             hwnd,
             "BUTTON",
-            "All Mixed (words + chars + nums)",
+            "All Mixed",
             BS_AUTORADIOBUTTON as u32 | WS_TABSTOP,
             0,
             28,
             58,
-            280,
+            122,
             22,
             ID_MODE_ALL,
+            dpi,
+            CtrlKind::GroupOrCheck,
+            &mut controls,
+        )
+    };
+    let mode_smart = unsafe {
+        create_ctrl(
+            hwnd,
+            "BUTTON",
+            "Smart Random (EN)",
+            BS_AUTORADIOBUTTON as u32 | WS_TABSTOP,
+            0,
+            156,
+            58,
+            168,
+            22,
+            ID_MODE_SMART,
             dpi,
             CtrlKind::GroupOrCheck,
             &mut controls,
@@ -2447,6 +2475,7 @@ unsafe fn init_controls(hwnd: HWND, icon: HICON) -> Box<AppState> {
         mode_words,
         mode_chars,
         mode_all,
+        mode_smart,
         mode_poem,
         combo_poem,
         grp_langs,
@@ -2658,7 +2687,7 @@ unsafe extern "system" fn wnd_proc(
                             state.run_generate(hwnd, false);
                             state.save_all(hwnd);
                         }
-                        ID_MODE_WORDS | ID_MODE_CHARS | ID_MODE_ALL | ID_MODE_POEM
+                        ID_MODE_WORDS | ID_MODE_CHARS | ID_MODE_ALL | ID_MODE_SMART | ID_MODE_POEM
                         | ID_CHK_RAND_LEN | ID_CHK_NUMBERS | ID_CHK_SPECIAL | ID_CHK_TO_ASCII
                         | ID_CHK_DR_DOOM | ID_CHK_CAP_SENTENCE | ID_CHK_CAP_WORDS
                         | ID_CHK_EMOJI | ID_CHK_PERIOD | ID_CHK_NO_SPACES | ID_CHK_AUTO_COPY => {

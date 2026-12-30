@@ -1,4 +1,5 @@
 use std::env;
+#[cfg(target_os = "windows")]
 use windows_sys::Win32::System::Console::{
     ATTACH_PARENT_PROCESS, AttachConsole, SetConsoleOutputCP,
 };
@@ -94,14 +95,18 @@ where
                     "words" | "word" | "w" => ContentMode::RandomWords,
                     "chars" | "char" | "c" => ContentMode::RandomChars,
                     "all" | "mix" | "a" => ContentMode::AllRandom,
+                    "smart" | "grammar" | "sentence" | "sentences" | "s" | "smart-random" => {
+                        ContentMode::SmartRandom
+                    }
                     "poem" | "tho" | "p" => ContentMode::Poem,
                     _ => {
                         return ParseResult::Error(format!(
-                            "Invalid mode `{val}` (use: words | chars | all | poem)."
+                            "Invalid mode `{val}` (use: words | chars | all | smart | poem)."
                         ));
                     }
                 };
             }
+            "--smart" => config.mode = ContentMode::SmartRandom,
             "--poem" => {
                 let Some(val) = iter.next() else {
                     return ParseResult::Error(format!(
@@ -237,6 +242,7 @@ where
     }
 }
 
+#[cfg(target_os = "windows")]
 fn attach_parent_console() {
     unsafe {
         if AttachConsole(ATTACH_PARENT_PROCESS) != 0 {
@@ -244,6 +250,9 @@ fn attach_parent_console() {
         }
     }
 }
+
+#[cfg(not(target_os = "windows"))]
+fn attach_parent_console() {}
 
 fn print_help() {
     println!(
@@ -257,8 +266,9 @@ Options:
   -l, --lang <codes|all>   Comma-separated language codes (default: en)
                            Available: en, vi, uk, ja, ko, zh, fr, de, es, it,
                                       pt, ru, el, ar, hi, th, la, pl, mix, all
-  -m, --mode <words|chars|all|poem>
+  -m, --mode <words|chars|all|smart|poem>
                            Content mode (default: words)
+      --smart              Shortcut for -m smart (grammatical English)
       --poem <lucbat|songthat|duongluat>
                            Vietnamese poem style (4 lines)
       --num, --numbers     Include numbers (0-9)
@@ -289,8 +299,19 @@ Examples:
 pub fn try_run_cli() -> CliAction {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
-        return CliAction::LaunchGui { minimized: false };
+        #[cfg(target_os = "windows")]
+        {
+            return CliAction::LaunchGui { minimized: false };
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let mut rng = Rng::new();
+            let result = generate(&GenConfig::default(), &mut rng);
+            println!("{result}");
+            return CliAction::Handled(0);
+        }
     }
+    #[cfg(target_os = "windows")]
     if args.len() == 1 && matches!(args[0].as_str(), "--minimized" | "--tray") {
         return CliAction::LaunchGui { minimized: true };
     }
@@ -320,7 +341,10 @@ pub fn try_run_cli() -> CliAction {
             let result = generate(&final_cfg, &mut rng);
             println!("{result}");
             if copy {
+                #[cfg(target_os = "windows")]
                 let _ = clipboard::copy_text(std::ptr::null_mut(), &result);
+                #[cfg(not(target_os = "windows"))]
+                let _ = clipboard::copy_text(&result);
             }
             CliAction::Handled(0)
         }
@@ -367,5 +391,18 @@ mod tests {
     fn rejects_out_of_range_count() {
         let args = ["-n", "0"].into_iter().map(String::from);
         assert!(matches!(parse_args(args), ParseResult::Error(_)));
+    }
+
+    #[test]
+    fn parses_smart_mode_flags() {
+        for flag_set in [vec!["-m", "smart"], vec!["--smart"]] {
+            let args = flag_set.into_iter().map(String::from);
+            match parse_args(args) {
+                ParseResult::Run { config, .. } => {
+                    assert_eq!(config.mode, ContentMode::SmartRandom);
+                }
+                other => panic!("Expected Run, got {other:?}"),
+            }
+        }
     }
 }
